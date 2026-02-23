@@ -1,8 +1,8 @@
-use std::collections::HashMap;
 use std::io::Read;
 use std::path::PathBuf;
 
 use flate2::read::GzDecoder;
+use rustc_hash::FxHashMap;
 use snafu::ResultExt;
 
 use crate::error::*;
@@ -37,7 +37,7 @@ impl Tile {
 
 pub struct TileCache {
     cache_dir: PathBuf,
-    tiles: HashMap<TileCoord, Option<Tile>>,
+    tiles: FxHashMap<TileCoord, Option<Tile>>,
 }
 
 impl TileCache {
@@ -46,12 +46,12 @@ impl TileCache {
         std::fs::create_dir_all(&cache_dir).context(CreateCacheDirSnafu { path: &cache_dir })?;
         Ok(Self {
             cache_dir,
-            tiles: HashMap::new(),
+            tiles: FxHashMap::default(),
         })
     }
 
     #[cfg(test)]
-    pub fn with_tiles(tiles: HashMap<TileCoord, Option<Tile>>) -> Self {
+    pub fn with_tiles(tiles: FxHashMap<TileCoord, Option<Tile>>) -> Self {
         Self {
             cache_dir: PathBuf::from("/tmp/peak-bagger-test"),
             tiles,
@@ -158,7 +158,7 @@ mod tests {
         let coord = TileCoord { lat: 47, lon: -123 };
         let tile = make_tile(1201, vec![42; 1201 * 1201]);
 
-        let mut tiles = HashMap::new();
+        let mut tiles = FxHashMap::default();
         tiles.insert(coord, Some(tile));
 
         let mut cache = TileCache::with_tiles(tiles);
@@ -170,7 +170,7 @@ mod tests {
 
     #[test]
     fn cache_missing_tile() {
-        let mut tiles = HashMap::new();
+        let mut tiles = FxHashMap::default();
         tiles.insert(TileCoord { lat: 90, lon: 0 }, None);
 
         let mut cache = TileCache::with_tiles(tiles);

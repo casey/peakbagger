@@ -144,7 +144,7 @@ fn ring_cells(ring: i32) -> Vec<(i32, i32)> {
 mod tests {
     use super::*;
     use crate::tile::Tile;
-    use std::collections::HashMap;
+    use rustc_hash::FxHashMap;
 
     fn make_tile(side: u16, elevations: Vec<i16>) -> Tile {
         let size = if side == 3601 {
@@ -185,7 +185,7 @@ mod tests {
         let coord = TileCoord { lat: 47, lon: -123 };
         let tile = make_tile(1201, elevations);
 
-        let mut tiles = HashMap::new();
+        let mut tiles = FxHashMap::default();
         tiles.insert(coord, Some(tile));
 
         let pad_coords = [
@@ -222,7 +222,7 @@ mod tests {
         let coord = TileCoord { lat: 47, lon: -123 };
         let tile = make_tile(1201, elevations);
 
-        let mut tiles = HashMap::new();
+        let mut tiles = FxHashMap::default();
         tiles.insert(coord, Some(tile));
 
         let pad_coords = [

@@ -984,6 +984,7 @@ dependencies = [
  "criterion",
  "flate2",
  "reqwest",
+ "rustc-hash",
  "serde",
  "serde_json",
  "snafu",
