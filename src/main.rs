@@ -14,6 +14,8 @@ use journey::Journey;
 #[derive(Parser)]
 #[command(name = "peak-bagger")]
 struct Cli {
+    #[arg(long)]
+    no_geocode: bool,
     #[command(subcommand)]
     command: Command,
 }
@@ -21,8 +23,13 @@ struct Cli {
 #[derive(Subcommand)]
 enum Command {
     #[command(allow_negative_numbers = true)]
-    Init { lat: f64, lon: f64 },
-    Bag { number: u32 },
+    Init {
+        lat: f64,
+        lon: f64,
+    },
+    Bag {
+        number: u32,
+    },
     Next,
 }
 
@@ -38,19 +45,23 @@ fn run() -> Result {
     let path = std::path::PathBuf::from("peaks.tsv");
 
     match cli.command {
-        Command::Init { lat, lon } => init(&path, lat, lon),
-        Command::Bag { number } => bag(&path, number),
+        Command::Init { lat, lon } => init(&path, lat, lon, &cli),
+        Command::Bag { number } => bag(&path, number, &cli),
         Command::Next => next(&path),
     }
 }
 
-fn init(path: &std::path::Path, lat: f64, lon: f64) -> Result {
+fn init(path: &std::path::Path, lat: f64, lon: f64, cli: &Cli) -> Result {
     let pos = LatLon::new(lat, lon);
 
     let mut cache = tile::TileCache::new()?;
     let elevation = cache.elevation_at(pos)?.unwrap_or(0);
 
-    let location = nominatim::reverse_geocode(pos)?;
+    let location = if cli.no_geocode {
+        String::new()
+    } else {
+        nominatim::reverse_geocode(pos)?
+    };
 
     let journey = Journey::create(path, elevation, pos, location)?;
     let target = journey.current_target()?;
@@ -63,7 +74,7 @@ fn init(path: &std::path::Path, lat: f64, lon: f64) -> Result {
     Ok(())
 }
 
-fn bag(path: &std::path::Path, number: u32) -> Result {
+fn bag(path: &std::path::Path, number: u32, cli: &Cli) -> Result {
     let mut journey = Journey::load(path)?;
 
     journey.bag(number)?;
@@ -74,9 +85,18 @@ fn bag(path: &std::path::Path, number: u32) -> Result {
     let mut cache = tile::TileCache::new()?;
     let candidate = peak::find_next_peak(&mut cache, origin, min_elevation)?;
 
-    let location = nominatim::reverse_geocode(candidate.pos)?;
+    let location = if cli.no_geocode {
+        String::new()
+    } else {
+        nominatim::reverse_geocode(candidate.pos)?
+    };
 
-    journey.add_peak(candidate.elevation, candidate.distance_km, candidate.pos, location);
+    journey.add_peak(
+        candidate.elevation,
+        candidate.distance_km,
+        candidate.pos,
+        location,
+    );
     journey.write()?;
 
     let target = journey.current_target()?;

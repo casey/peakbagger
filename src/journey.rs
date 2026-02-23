@@ -74,7 +74,8 @@ impl Journey {
             let elevation = fields[1]
                 .trim_end_matches('m')
                 .parse::<f64>()
-                .map_err(|_| Error::ParsePeaksFile { line: i + 1 })? as i16;
+                .map_err(|_| Error::ParsePeaksFile { line: i + 1 })?
+                as i16;
             let distance_km = fields[2]
                 .trim_end_matches("km")
                 .parse::<f64>()
