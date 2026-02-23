@@ -5,7 +5,6 @@ use crate::tile::TileCache;
 struct CachedTile {
     coord: TileCoord,
     elev_ptr: *const i16,
-    elev_len: usize,
     side: usize,
     max_elevation: i16,
 }
@@ -15,7 +14,6 @@ impl CachedTile {
         let mut ct = Self {
             coord,
             elev_ptr: std::ptr::null(),
-            elev_len: 0,
             side: 0,
             max_elevation: i16::MIN,
         };
@@ -28,13 +26,11 @@ impl CachedTile {
         match cache.get(coord)? {
             Some(tile) => {
                 self.elev_ptr = tile.elevations.as_ptr();
-                self.elev_len = tile.elevations.len();
                 self.side = tile.size.side() as usize;
                 self.max_elevation = tile.max_elevation;
             }
             None => {
                 self.elev_ptr = std::ptr::null();
-                self.elev_len = 0;
                 self.side = 0;
                 self.max_elevation = i16::MIN;
             }

@@ -83,10 +83,6 @@ impl TileCache {
         Ok(self.tiles[&coord].as_ref())
     }
 
-    pub fn elevation(&mut self, coord: TileCoord, index: GridIndex) -> Result<Option<i16>> {
-        Ok(self.get(coord)?.map(|t| t.get(index)))
-    }
-
     pub fn elevation_at(&mut self, pos: LatLon) -> Result<Option<i16>> {
         let coord = pos.tile_coord();
         let tile = self.get(coord)?;
@@ -184,10 +180,8 @@ mod tests {
         tiles.insert(coord, Some(tile));
 
         let mut cache = TileCache::with_tiles(tiles);
-        let elev = cache
-            .elevation(coord, GridIndex { row: 0, col: 0 })
-            .unwrap();
-        assert_eq!(elev, Some(42));
+        let tile = cache.get(coord).unwrap().unwrap();
+        assert_eq!(tile.get(GridIndex { row: 0, col: 0 }), 42);
     }
 
     #[test]
@@ -196,9 +190,7 @@ mod tests {
         tiles.insert(TileCoord { lat: 90, lon: 0 }, None);
 
         let mut cache = TileCache::with_tiles(tiles);
-        let elev = cache
-            .elevation(TileCoord { lat: 90, lon: 0 }, GridIndex { row: 0, col: 0 })
-            .unwrap();
-        assert_eq!(elev, None);
+        let tile = cache.get(TileCoord { lat: 90, lon: 0 }).unwrap();
+        assert!(tile.is_none());
     }
 }
