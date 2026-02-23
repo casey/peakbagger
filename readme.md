@@ -53,3 +53,10 @@ edge contiguously keeps consecutive cells in the same tile.
 - Baseline: 3.61s
 - After: 3.30s
 - **Improvement: 9%**
+
+### Reuse `ring_cells` Vec across rings (reverted)
+
+Attempted to reuse a single `Vec` across ring iterations instead of
+allocating a new one per ring. This caused an 8% regression, likely
+because `Vec::with_capacity` with exact size produces better-fitting
+allocations than reusing a growing buffer.
