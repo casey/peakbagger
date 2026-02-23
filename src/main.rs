@@ -1,0 +1,107 @@
+use clap::{Parser, Subcommand};
+
+mod error;
+mod geo;
+mod journey;
+mod nominatim;
+mod peak;
+mod tile;
+
+use error::Result;
+use geo::LatLon;
+use journey::Journey;
+
+#[derive(Parser)]
+#[command(name = "peak-bagger")]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    #[command(allow_negative_numbers = true)]
+    Init { lat: f64, lon: f64 },
+    Bag { number: u32 },
+    Next,
+}
+
+fn main() {
+    if let Err(e) = run() {
+        eprintln!("error: {e}");
+        std::process::exit(1);
+    }
+}
+
+fn run() -> Result {
+    let cli = Cli::parse();
+    let path = std::path::PathBuf::from("peaks.tsv");
+
+    match cli.command {
+        Command::Init { lat, lon } => init(&path, lat, lon),
+        Command::Bag { number } => bag(&path, number),
+        Command::Next => next(&path),
+    }
+}
+
+fn init(path: &std::path::Path, lat: f64, lon: f64) -> Result {
+    let pos = LatLon::new(lat, lon);
+
+    let mut cache = tile::TileCache::new()?;
+    let elevation = cache.elevation_at(pos)?.unwrap_or(0);
+
+    let location = nominatim::reverse_geocode(pos)?;
+
+    let journey = Journey::create(path, elevation, pos, location)?;
+    let target = journey.current_target()?;
+
+    println!(
+        "peak #{}: {}m at {}, {}",
+        target.number, target.elevation, target.pos, target.location
+    );
+
+    Ok(())
+}
+
+fn bag(path: &std::path::Path, number: u32) -> Result {
+    let mut journey = Journey::load(path)?;
+
+    journey.bag(number)?;
+
+    let min_elevation = journey.last_bagged_elevation();
+    let origin = journey.peaks.first().unwrap().pos;
+
+    let mut cache = tile::TileCache::new()?;
+    let candidate = peak::find_next_peak(&mut cache, origin, min_elevation)?;
+
+    let location = nominatim::reverse_geocode(candidate.pos)?;
+
+    journey.add_peak(candidate.elevation, candidate.distance_km, candidate.pos, location);
+    journey.write()?;
+
+    let target = journey.current_target()?;
+
+    eprintln!();
+    println!(
+        "bagged peak #{number}! next peak #{}: {}m at {} ({:.1} km away), {}",
+        target.number, target.elevation, target.pos, candidate.distance_km, target.location
+    );
+    println!(
+        "https://www.google.com/maps?q={:.6},{:.6}",
+        target.pos.lat, target.pos.lon
+    );
+
+    Ok(())
+}
+
+fn next(path: &std::path::Path) -> Result {
+    let journey = Journey::load(path)?;
+    let target = journey.current_target()?;
+
+    println!(
+        "peak #{}: {}m at {}, {}",
+        target.number, target.elevation, target.pos, target.location
+    );
+
+    Ok(())
+}

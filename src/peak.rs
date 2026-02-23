@@ -1,0 +1,249 @@
+use crate::error::*;
+use crate::geo::{GridIndex, GridSize, LatLon, TileCoord, resolve_global};
+use crate::tile::TileCache;
+
+pub struct PeakCandidate {
+    pub pos: LatLon,
+    pub elevation: i16,
+    pub distance_km: f64,
+}
+
+pub fn find_next_peak(
+    cache: &mut TileCache,
+    origin: LatLon,
+    min_elevation: i16,
+) -> Result<PeakCandidate> {
+    let tile_coord = origin.tile_coord();
+
+    let tile = cache.get(tile_coord)?;
+    let size = tile.map(|t| t.size).unwrap_or(GridSize::Srtm3);
+    let stride = size.stride();
+
+    let center = origin.grid_index(size);
+
+    let mut best: Option<PeakCandidate> = None;
+
+    for ring in 0.. {
+        let cells = ring_cells(ring);
+
+        for (dr, dc) in cells {
+            let (coord, idx) = resolve_global(tile_coord, center, dr, dc, stride);
+
+            let elev = match cache.elevation(coord, idx)? {
+                Some(e) => e,
+                None => continue,
+            };
+
+            if elev <= min_elevation {
+                continue;
+            }
+
+            if !is_local_max(cache, tile_coord, center, stride, dr, dc, elev)? {
+                continue;
+            }
+
+            let pos = coord.to_latlon(idx, size);
+            let distance_km = origin.haversine(pos);
+
+            let dominated = best.as_ref().is_some_and(|b| distance_km >= b.distance_km);
+
+            if !dominated {
+                best = Some(PeakCandidate {
+                    pos,
+                    elevation: elev,
+                    distance_km,
+                });
+            }
+        }
+
+        if let Some(ref candidate) = best {
+            let min_next_ring_dist = min_distance_for_ring(ring + 1, tile_coord, center, size);
+            if min_next_ring_dist > candidate.distance_km {
+                return Ok(best.unwrap());
+            }
+        }
+
+        if ring > 0 && ring % 500 == 0 {
+            let km = min_distance_for_ring(ring, tile_coord, center, size);
+            eprint!("\rsearching... radius ~{km:.1} km");
+        }
+    }
+
+    Err(Error::NoPeakFound)
+}
+
+fn is_local_max(
+    cache: &mut TileCache,
+    tile_coord: TileCoord,
+    center: GridIndex,
+    stride: i32,
+    dr: i32,
+    dc: i32,
+    elev: i16,
+) -> Result<bool> {
+    for ndr in [-1, 0, 1] {
+        for ndc in [-1, 0, 1] {
+            if ndr == 0 && ndc == 0 {
+                continue;
+            }
+            let (ncoord, nidx) = resolve_global(tile_coord, center, dr + ndr, dc + ndc, stride);
+            let neighbor_elev = match cache.elevation(ncoord, nidx)? {
+                Some(e) => e,
+                None => return Ok(false),
+            };
+            if neighbor_elev >= elev {
+                return Ok(false);
+            }
+        }
+    }
+    Ok(true)
+}
+
+fn min_distance_for_ring(
+    ring: i32,
+    tile_coord: TileCoord,
+    center: GridIndex,
+    size: GridSize,
+) -> f64 {
+    let stride = size.stride();
+    let origin_pos = tile_coord.to_latlon(center, size);
+
+    let corners = [(ring, 0), (-ring, 0), (0, ring), (0, -ring)];
+
+    corners
+        .iter()
+        .map(|&(dr, dc)| {
+            let (coord, idx) = resolve_global(tile_coord, center, dr, dc, stride);
+            let pos = coord.to_latlon(idx, size);
+            origin_pos.haversine(pos)
+        })
+        .fold(f64::MAX, f64::min)
+}
+
+fn ring_cells(ring: i32) -> Vec<(i32, i32)> {
+    if ring == 0 {
+        return vec![(0, 0)];
+    }
+
+    let mut cells = Vec::with_capacity((8 * ring) as usize);
+
+    for dc in -ring..=ring {
+        cells.push((-ring, dc));
+        cells.push((ring, dc));
+    }
+
+    for dr in (-ring + 1)..ring {
+        cells.push((dr, -ring));
+        cells.push((dr, ring));
+    }
+
+    cells
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tile::Tile;
+    use std::collections::HashMap;
+
+    fn make_tile(side: u16, elevations: Vec<i16>) -> Tile {
+        let size = if side == 3601 {
+            GridSize::Srtm1
+        } else {
+            GridSize::Srtm3
+        };
+        Tile { size, elevations }
+    }
+
+    #[test]
+    fn ring_cells_zero() {
+        let cells = ring_cells(0);
+        assert_eq!(cells, vec![(0, 0)]);
+    }
+
+    #[test]
+    fn ring_cells_one() {
+        let cells = ring_cells(1);
+        assert_eq!(cells.len(), 8);
+        assert!(cells.contains(&(-1, -1)));
+        assert!(cells.contains(&(-1, 0)));
+        assert!(cells.contains(&(-1, 1)));
+        assert!(cells.contains(&(1, -1)));
+        assert!(cells.contains(&(1, 0)));
+        assert!(cells.contains(&(1, 1)));
+        assert!(cells.contains(&(0, -1)));
+        assert!(cells.contains(&(0, 1)));
+    }
+
+    #[test]
+    fn find_peak_in_synthetic_grid() {
+        let side = 1201_usize;
+        let mut elevations = vec![10_i16; side * side];
+
+        elevations[100 * side + 100] = 500;
+
+        let coord = TileCoord { lat: 47, lon: -123 };
+        let tile = make_tile(1201, elevations);
+
+        let mut tiles = HashMap::new();
+        tiles.insert(coord, Some(tile));
+
+        let pad_coords = [
+            TileCoord { lat: 48, lon: -124 },
+            TileCoord { lat: 48, lon: -123 },
+            TileCoord { lat: 48, lon: -122 },
+            TileCoord { lat: 47, lon: -124 },
+            TileCoord { lat: 47, lon: -122 },
+            TileCoord { lat: 46, lon: -124 },
+            TileCoord { lat: 46, lon: -123 },
+            TileCoord { lat: 46, lon: -122 },
+        ];
+
+        for c in pad_coords {
+            tiles.insert(c, Some(make_tile(1201, vec![5; side * side])));
+        }
+
+        let mut cache = TileCache::with_tiles(tiles);
+
+        let origin = coord.to_latlon(GridIndex { row: 99, col: 99 }, GridSize::Srtm3);
+        let peak = find_next_peak(&mut cache, origin, 0).unwrap();
+        assert_eq!(peak.elevation, 500);
+        assert!(peak.distance_km < 1.0);
+    }
+
+    #[test]
+    fn find_peak_respects_min_elevation() {
+        let side = 1201_usize;
+        let mut elevations = vec![10_i16; side * side];
+
+        elevations[100 * side + 100] = 50;
+        elevations[200 * side + 200] = 200;
+
+        let coord = TileCoord { lat: 47, lon: -123 };
+        let tile = make_tile(1201, elevations);
+
+        let mut tiles = HashMap::new();
+        tiles.insert(coord, Some(tile));
+
+        let pad_coords = [
+            TileCoord { lat: 48, lon: -124 },
+            TileCoord { lat: 48, lon: -123 },
+            TileCoord { lat: 48, lon: -122 },
+            TileCoord { lat: 47, lon: -124 },
+            TileCoord { lat: 47, lon: -122 },
+            TileCoord { lat: 46, lon: -124 },
+            TileCoord { lat: 46, lon: -123 },
+            TileCoord { lat: 46, lon: -122 },
+        ];
+
+        for c in pad_coords {
+            tiles.insert(c, Some(make_tile(1201, vec![5; side * side])));
+        }
+
+        let mut cache = TileCache::with_tiles(tiles);
+
+        let origin = coord.to_latlon(GridIndex { row: 99, col: 99 }, GridSize::Srtm3);
+        let peak = find_next_peak(&mut cache, origin, 100).unwrap();
+        assert_eq!(peak.elevation, 200);
+    }
+}
