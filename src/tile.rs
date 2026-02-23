@@ -21,9 +21,19 @@ impl Tile {
         })?;
 
         let n = size.side() as usize;
-        let mut elevations = Vec::with_capacity(n * n);
-        for i in (0..bytes.len()).step_by(2) {
-            elevations.push(i16::from_be_bytes([bytes[i], bytes[i + 1]]));
+        let mut elevations = vec![0i16; n * n];
+
+        // SAFETY: bytes.len() == n * n * 2, matching the layout of elevations
+        unsafe {
+            std::ptr::copy_nonoverlapping(
+                bytes.as_ptr(),
+                elevations.as_mut_ptr() as *mut u8,
+                bytes.len(),
+            );
+        }
+
+        for e in &mut elevations {
+            *e = i16::from_be(*e);
         }
 
         Ok(Self { size, elevations })

@@ -31,3 +31,14 @@ stable because `Vec` heap data doesn't move when the `HashMap` resizes.
 - Baseline: 5.16s
 - After: 4.61s
 - **Improvement: 11%**
+
+### Bulk memcpy + vectorized byte-swap in `Tile::from_bytes`
+
+The per-element loop doing `i16::from_be_bytes` was not vectorized by
+LLVM. Replaced with `copy_nonoverlapping` followed by an in-place
+`i16::from_be` loop, which LLVM vectorizes into SIMD byte-swap
+instructions.
+
+- Baseline: 4.61s
+- After: 3.61s
+- **Improvement: 22%**
