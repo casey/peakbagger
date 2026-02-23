@@ -4,7 +4,7 @@
 
 - [x] Benchmark performance
 - [x] Profile benchmark
-- [ ] Optimize performance
+- [x] Optimize performance (7.91s → 3.35s, 58% faster)
 - [ ] Handle bad SRTM data
 
 ## Optimizations
