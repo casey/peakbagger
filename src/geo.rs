@@ -112,6 +112,7 @@ impl GridSize {
     }
 }
 
+#[inline]
 pub fn resolve_global(
     center_tile: TileCoord,
     center_index: GridIndex,
@@ -121,6 +122,16 @@ pub fn resolve_global(
 ) -> (TileCoord, GridIndex) {
     let global_row = center_index.row as i32 + dr;
     let global_col = center_index.col as i32 + dc;
+
+    if (global_row as u32) < stride as u32 && (global_col as u32) < stride as u32 {
+        return (
+            center_tile,
+            GridIndex {
+                row: global_row as u16,
+                col: global_col as u16,
+            },
+        );
+    }
 
     let tile_dr = global_row.div_euclid(stride);
     let tile_dc = global_col.div_euclid(stride);

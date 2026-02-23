@@ -65,6 +65,17 @@ skipped without reading elevation data, avoiding cache misses entirely.
 - Bag 55 (207km search, min 2550m): **~5s → 2.7s (46% faster)** — most
   tiles in the search area are below 2550m and get skipped
 
+### Fast path in `resolve_global` for same-tile cells
+
+`div_euclid` / `rem_euclid` compile to `idiv` instructions (~30
+cycles each). Added a fast path: if global row/col are in [0, stride),
+the cell is in the center tile and no division is needed. Uses unsigned
+comparison trick to check both bounds in one instruction.
+
+- Baseline: 3.35s
+- After: 3.27s
+- **Improvement: 2%**
+
 ### Reuse `ring_cells` Vec across rings (reverted)
 
 Attempted to reuse a single `Vec` across ring iterations instead of
