@@ -2,6 +2,63 @@ use crate::error::*;
 use crate::geo::{GridIndex, GridSize, LatLon, TileCoord, resolve_global};
 use crate::tile::TileCache;
 
+struct CachedTile {
+    coord: TileCoord,
+    elev_ptr: *const i16,
+    elev_len: usize,
+    side: usize,
+}
+
+impl CachedTile {
+    fn new(cache: &mut TileCache, coord: TileCoord) -> Result<Self> {
+        let mut ct = Self {
+            coord,
+            elev_ptr: std::ptr::null(),
+            elev_len: 0,
+            side: 0,
+        };
+        ct.update(cache, coord)?;
+        Ok(ct)
+    }
+
+    fn update(&mut self, cache: &mut TileCache, coord: TileCoord) -> Result<()> {
+        self.coord = coord;
+        match cache.get(coord)? {
+            Some(tile) => {
+                self.elev_ptr = tile.elevations.as_ptr();
+                self.elev_len = tile.elevations.len();
+                self.side = tile.size.side() as usize;
+            }
+            None => {
+                self.elev_ptr = std::ptr::null();
+                self.elev_len = 0;
+                self.side = 0;
+            }
+        }
+        Ok(())
+    }
+
+    #[inline]
+    fn elevation(
+        &mut self,
+        cache: &mut TileCache,
+        coord: TileCoord,
+        index: GridIndex,
+    ) -> Result<Option<i16>> {
+        if coord != self.coord {
+            self.update(cache, coord)?;
+        }
+        if self.elev_ptr.is_null() {
+            return Ok(None);
+        }
+        let i = index.row as usize * self.side + index.col as usize;
+        // SAFETY: The pointer is into a Vec<i16> owned by TileCache.
+        // Vec heap data is stable across moves (HashMap resize), and
+        // tiles are never removed from the cache.
+        Ok(Some(unsafe { *self.elev_ptr.add(i) }))
+    }
+}
+
 pub struct PeakCandidate {
     pub pos: LatLon,
     pub elevation: i16,
@@ -23,13 +80,15 @@ pub fn find_next_peak(
 
     let mut best: Option<PeakCandidate> = None;
 
+    let mut cached = CachedTile::new(cache, tile_coord)?;
+
     for ring in 0.. {
         let cells = ring_cells(ring);
 
         for (dr, dc) in cells {
             let (coord, idx) = resolve_global(tile_coord, center, dr, dc, stride);
 
-            let elev = match cache.elevation(coord, idx)? {
+            let elev = match cached.elevation(cache, coord, idx)? {
                 Some(e) => e,
                 None => continue,
             };
@@ -38,7 +97,7 @@ pub fn find_next_peak(
                 continue;
             }
 
-            if !is_local_max(cache, tile_coord, center, stride, dr, dc, elev)? {
+            if !is_local_max(cache, &mut cached, tile_coord, center, stride, dr, dc, elev)? {
                 continue;
             }
 
@@ -74,6 +133,7 @@ pub fn find_next_peak(
 
 fn is_local_max(
     cache: &mut TileCache,
+    cached: &mut CachedTile,
     tile_coord: TileCoord,
     center: GridIndex,
     stride: i32,
@@ -87,7 +147,7 @@ fn is_local_max(
                 continue;
             }
             let (ncoord, nidx) = resolve_global(tile_coord, center, dr + ndr, dc + ndc, stride);
-            let neighbor_elev = match cache.elevation(ncoord, nidx)? {
+            let neighbor_elev = match cached.elevation(cache, ncoord, nidx)? {
                 Some(e) => e,
                 None => return Ok(false),
             };

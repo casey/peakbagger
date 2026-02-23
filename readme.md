@@ -19,3 +19,15 @@ multiply-xor hash.
 - Baseline: 7.91s
 - After: 5.16s
 - **Improvement: 35%**
+
+### Cache current tile pointer in `find_next_peak`
+
+The ring search visits many consecutive cells in the same tile, but each
+`cache.elevation()` call did a hash lookup. Added a `CachedTile` that
+stores a raw pointer to the current tile's elevation data and skips the
+hash lookup when the tile coordinate hasn't changed. The pointer is
+stable because `Vec` heap data doesn't move when the `HashMap` resizes.
+
+- Baseline: 5.16s
+- After: 4.61s
+- **Improvement: 11%**
