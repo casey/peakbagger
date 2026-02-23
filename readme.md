@@ -42,3 +42,14 @@ instructions.
 - Baseline: 4.61s
 - After: 3.61s
 - **Improvement: 22%**
+
+### Reorder `ring_cells` for spatial coherence
+
+The iteration interleaved top and bottom ring edges, alternating between
+opposite ends on every cell. This defeated the `CachedTile` optimization,
+forcing a hash lookup on nearly every cell. Reordering to iterate each
+edge contiguously keeps consecutive cells in the same tile.
+
+- Baseline: 3.61s
+- After: 3.30s
+- **Improvement: 9%**

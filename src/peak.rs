@@ -189,11 +189,17 @@ fn ring_cells(ring: i32) -> Vec<(i32, i32)> {
 
     for dc in -ring..=ring {
         cells.push((-ring, dc));
+    }
+
+    for dc in -ring..=ring {
         cells.push((ring, dc));
     }
 
     for dr in (-ring + 1)..ring {
         cells.push((dr, -ring));
+    }
+
+    for dr in (-ring + 1)..ring {
         cells.push((dr, ring));
     }
 
