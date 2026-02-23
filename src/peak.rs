@@ -7,6 +7,7 @@ struct CachedTile {
     elev_ptr: *const i16,
     elev_len: usize,
     side: usize,
+    max_elevation: i16,
 }
 
 impl CachedTile {
@@ -16,6 +17,7 @@ impl CachedTile {
             elev_ptr: std::ptr::null(),
             elev_len: 0,
             side: 0,
+            max_elevation: i16::MIN,
         };
         ct.update(cache, coord)?;
         Ok(ct)
@@ -28,11 +30,13 @@ impl CachedTile {
                 self.elev_ptr = tile.elevations.as_ptr();
                 self.elev_len = tile.elevations.len();
                 self.side = tile.size.side() as usize;
+                self.max_elevation = tile.max_elevation;
             }
             None => {
                 self.elev_ptr = std::ptr::null();
                 self.elev_len = 0;
                 self.side = 0;
+                self.max_elevation = i16::MIN;
             }
         }
         Ok(())
@@ -48,14 +52,19 @@ impl CachedTile {
         if coord != self.coord {
             self.update(cache, coord)?;
         }
+        Ok(self.elevation_fast(index))
+    }
+
+    #[inline]
+    fn elevation_fast(&self, index: GridIndex) -> Option<i16> {
         if self.elev_ptr.is_null() {
-            return Ok(None);
+            return None;
         }
         let i = index.row as usize * self.side + index.col as usize;
         // SAFETY: The pointer is into a Vec<i16> owned by TileCache.
         // Vec heap data is stable across moves (HashMap resize), and
         // tiles are never removed from the cache.
-        Ok(Some(unsafe { *self.elev_ptr.add(i) }))
+        Some(unsafe { *self.elev_ptr.add(i) })
     }
 }
 
@@ -88,7 +97,15 @@ pub fn find_next_peak(
         for (dr, dc) in cells {
             let (coord, idx) = resolve_global(tile_coord, center, dr, dc, stride);
 
-            let elev = match cached.elevation(cache, coord, idx)? {
+            if coord != cached.coord {
+                cached.update(cache, coord)?;
+            }
+
+            if cached.max_elevation <= min_elevation {
+                continue;
+            }
+
+            let elev = match cached.elevation_fast(idx) {
                 Some(e) => e,
                 None => continue,
             };
@@ -218,7 +235,12 @@ mod tests {
         } else {
             GridSize::Srtm3
         };
-        Tile { size, elevations }
+        let max_elevation = elevations.iter().copied().max().unwrap_or(i16::MIN);
+        Tile {
+            size,
+            elevations,
+            max_elevation,
+        }
     }
 
     #[test]

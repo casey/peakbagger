@@ -11,6 +11,7 @@ use crate::geo::{GridIndex, GridSize, LatLon, TileCoord};
 pub struct Tile {
     pub size: GridSize,
     pub elevations: Vec<i16>,
+    pub max_elevation: i16,
 }
 
 impl Tile {
@@ -36,7 +37,13 @@ impl Tile {
             *e = i16::from_be(*e);
         }
 
-        Ok(Self { size, elevations })
+        let max_elevation = elevations.iter().copied().max().unwrap_or(i16::MIN);
+
+        Ok(Self {
+            size,
+            elevations,
+            max_elevation,
+        })
     }
 
     pub fn get(&self, index: GridIndex) -> i16 {
@@ -133,7 +140,12 @@ mod tests {
         } else {
             GridSize::Srtm3
         };
-        Tile { size, elevations }
+        let max_elevation = elevations.iter().copied().max().unwrap_or(i16::MIN);
+        Tile {
+            size,
+            elevations,
+            max_elevation,
+        }
     }
 
     #[test]

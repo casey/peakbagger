@@ -54,6 +54,17 @@ edge contiguously keeps consecutive cells in the same tile.
 - After: 3.30s
 - **Improvement: 9%**
 
+### Skip tiles below `min_elevation` threshold
+
+Added `max_elevation` field to `Tile`. When the search enters a new
+tile, if `max_elevation ≤ min_elevation`, all cells in that tile are
+skipped without reading elevation data, avoiding cache misses entirely.
+
+- Benchmark (35km searches): no significant change (tiles nearby have
+  qualifying peaks)
+- Bag 55 (207km search, min 2550m): **~5s → 2.7s (46% faster)** — most
+  tiles in the search area are below 2550m and get skipped
+
 ### Reuse `ring_cells` Vec across rings (reverted)
 
 Attempted to reuse a single `Vec` across ring iterations instead of
