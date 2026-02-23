@@ -15,6 +15,9 @@ snafu = "0.8.9"
 criterion = "0.5"
 tempfile = "3.25.0"
 
+[profile.release]
+debug = true
+
 [[bench]]
 name = "search"
 harness = false

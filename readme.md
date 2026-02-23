@@ -2,7 +2,7 @@
 
 ## TODO
 
-- [ ] Handle bad SRTM data
 - [x] Benchmark performance
-- [ ] Profile benchmark
+- [x] Profile benchmark
 - [ ] Optimize performance
+- [ ] Handle bad SRTM data
