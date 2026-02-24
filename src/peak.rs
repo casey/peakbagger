@@ -1,10 +1,12 @@
+use std::rc::Rc;
+
 use crate::error::*;
 use crate::geo::{GridIndex, GridSize, LatLon, TileCoord, resolve_global};
 use crate::tile::TileCache;
 
 struct CachedTile {
     coord: TileCoord,
-    elev_ptr: *const i16,
+    elevations: Option<Rc<[i16]>>,
     side: usize,
     max_elevation: i16,
 }
@@ -13,7 +15,7 @@ impl CachedTile {
     fn new(cache: &mut TileCache, coord: TileCoord, min_elevation: i16) -> Result<Self> {
         let mut ct = Self {
             coord,
-            elev_ptr: std::ptr::null(),
+            elevations: None,
             side: 0,
             max_elevation: i16::MIN,
         };
@@ -30,7 +32,7 @@ impl CachedTile {
         self.coord = coord;
         if let Some(max) = cache.max_elevation(coord)? {
             if max <= min_elevation {
-                self.elev_ptr = std::ptr::null();
+                self.elevations = None;
                 self.side = 0;
                 self.max_elevation = max;
                 return Ok(());
@@ -38,12 +40,12 @@ impl CachedTile {
         }
         match cache.get(coord)? {
             Some(tile) => {
-                self.elev_ptr = tile.elevations.as_ptr();
+                self.elevations = Some(Rc::clone(&tile.elevations));
                 self.side = tile.size.side() as usize;
                 self.max_elevation = tile.max_elevation;
             }
             None => {
-                self.elev_ptr = std::ptr::null();
+                self.elevations = None;
                 self.side = 0;
                 self.max_elevation = i16::MIN;
             }
@@ -66,14 +68,9 @@ impl CachedTile {
 
     #[inline]
     fn elevation_fast(&self, index: GridIndex) -> Option<i16> {
-        if self.elev_ptr.is_null() {
-            return None;
-        }
+        let elevations = self.elevations.as_deref()?;
         let i = index.row as usize * self.side + index.col as usize;
-        // SAFETY: The pointer is into a Vec<i16> owned by TileCache.
-        // Vec heap data is stable across moves (HashMap resize), and
-        // tiles are never removed from the cache.
-        Some(unsafe { *self.elev_ptr.add(i) })
+        Some(elevations[i])
     }
 }
 
@@ -247,7 +244,7 @@ mod tests {
         let max_elevation = elevations.iter().copied().max().unwrap_or(i16::MIN);
         Tile {
             size,
-            elevations,
+            elevations: elevations.into(),
             max_elevation,
         }
     }

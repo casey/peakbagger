@@ -1,5 +1,6 @@
 use std::io::Read;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use flate2::read::GzDecoder;
 use rustc_hash::FxHashMap;
@@ -10,7 +11,7 @@ use crate::geo::{GridIndex, GridSize, LatLon, TileCoord};
 
 pub struct Tile {
     pub size: GridSize,
-    pub elevations: Vec<i16>,
+    pub elevations: Rc<[i16]>,
     pub max_elevation: i16,
 }
 
@@ -23,15 +24,7 @@ impl Tile {
 
         let n = size.side() as usize;
         let mut elevations = vec![0i16; n * n];
-
-        // SAFETY: bytes.len() == n * n * 2, matching the layout of elevations
-        unsafe {
-            std::ptr::copy_nonoverlapping(
-                bytes.as_ptr(),
-                elevations.as_mut_ptr() as *mut u8,
-                bytes.len(),
-            );
-        }
+        bytemuck::cast_slice_mut::<i16, u8>(&mut elevations).copy_from_slice(bytes);
 
         for e in &mut elevations {
             *e = i16::from_be(*e);
@@ -41,7 +34,7 @@ impl Tile {
 
         Ok(Self {
             size,
-            elevations,
+            elevations: elevations.into(),
             max_elevation,
         })
     }
@@ -160,7 +153,7 @@ mod tests {
         let max_elevation = elevations.iter().copied().max().unwrap_or(i16::MIN);
         Tile {
             size,
-            elevations,
+            elevations: elevations.into(),
             max_elevation,
         }
     }
