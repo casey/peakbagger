@@ -70,4 +70,11 @@ pub enum Error {
     NoUnbaggedPeak,
     #[snafu(display("no peak found"))]
     NoPeakFound,
+    #[snafu(display("HOME environment variable not set"))]
+    HomeDirNotFound,
+    #[snafu(display("failed to create config directory `{}`", path.display()))]
+    CreateConfigDir {
+        source: std::io::Error,
+        path: PathBuf,
+    },
 }

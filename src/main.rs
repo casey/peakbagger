@@ -7,7 +7,11 @@ mod nominatim;
 mod peak;
 mod tile;
 
-use error::Result;
+use std::path::PathBuf;
+
+use snafu::ResultExt;
+
+use error::*;
 use geo::LatLon;
 use journey::Journey;
 
@@ -40,9 +44,16 @@ fn main() {
     }
 }
 
+fn peaks_path() -> Result<PathBuf> {
+    let home = std::env::var("HOME").map_err(|_| Error::HomeDirNotFound)?;
+    let dir = PathBuf::from(home).join(".config/peakbagger");
+    std::fs::create_dir_all(&dir).context(CreateConfigDirSnafu { path: &dir })?;
+    Ok(dir.join("peaks.tsv"))
+}
+
 fn run() -> Result {
     let cli = Cli::parse();
-    let path = std::path::PathBuf::from("peaks.tsv");
+    let path = peaks_path()?;
 
     match cli.command {
         Command::Init { lat, lon } => init(&path, lat, lon, &cli),

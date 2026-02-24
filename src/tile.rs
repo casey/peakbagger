@@ -52,7 +52,7 @@ pub struct TileCache {
 
 impl TileCache {
     pub fn new() -> Result<Self> {
-        let cache_dir = dirs();
+        let cache_dir = cache_dir()?;
         std::fs::create_dir_all(&cache_dir).context(CreateCacheDirSnafu { path: &cache_dir })?;
         Ok(Self {
             cache_dir,
@@ -135,9 +135,9 @@ impl TileCache {
     }
 }
 
-fn dirs() -> PathBuf {
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string());
-    PathBuf::from(home).join(".cache/peakbagger")
+fn cache_dir() -> Result<PathBuf> {
+    let home = std::env::var("HOME").map_err(|_| Error::HomeDirNotFound)?;
+    Ok(PathBuf::from(home).join(".cache/peakbagger"))
 }
 
 #[cfg(test)]
