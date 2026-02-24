@@ -12,7 +12,7 @@ use geo::LatLon;
 use journey::Journey;
 
 #[derive(Parser)]
-#[command(name = "peak-bagger")]
+#[command(name = "peakbagger")]
 struct Cli {
     #[arg(long)]
     no_geocode: bool,

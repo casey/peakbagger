@@ -63,7 +63,7 @@ impl TileCache {
     #[cfg(test)]
     pub fn with_tiles(tiles: FxHashMap<TileCoord, Option<Tile>>) -> Self {
         Self {
-            cache_dir: PathBuf::from("/tmp/peak-bagger-test"),
+            cache_dir: PathBuf::from("/tmp/peakbagger-test"),
             tiles,
         }
     }
@@ -137,7 +137,7 @@ impl TileCache {
 
 fn dirs() -> PathBuf {
     let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string());
-    PathBuf::from(home).join(".cache/peak-bagger")
+    PathBuf::from(home).join(".cache/peakbagger")
 }
 
 #[cfg(test)]

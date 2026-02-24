@@ -12,7 +12,7 @@ pub fn reverse_geocode(pos: LatLon) -> Result<String> {
     let client = reqwest::blocking::Client::new();
     let response = client
         .get(&url)
-        .header("User-Agent", "peak-bagger/0.1")
+        .header("User-Agent", "peakbagger/0.1")
         .send()
         .context(ReverseGeocodeSnafu)?
         .text()

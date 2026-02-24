@@ -1,5 +1,5 @@
 [package]
-name = "peak-bagger"
+name = "peakbagger"
 version = "0.1.0"
 edition = "2024"
 

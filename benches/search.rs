@@ -3,7 +3,7 @@ use std::process::Command;
 use criterion::{Criterion, criterion_group, criterion_main};
 
 fn search(c: &mut Criterion) {
-    let bin = env!("CARGO_BIN_EXE_peak-bagger");
+    let bin = env!("CARGO_BIN_EXE_peakbagger");
 
     c.bench_function("east_bay_to_1000m", |b| {
         b.iter(|| {
