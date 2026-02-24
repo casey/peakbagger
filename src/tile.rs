@@ -75,6 +75,17 @@ impl TileCache {
         }
     }
 
+    pub fn max_elevation(&mut self, coord: TileCoord) -> Result<Option<i16>> {
+        if let Some(entry) = self.tiles.get(&coord) {
+            return Ok(Some(entry.as_ref().map_or(i16::MIN, |t| t.max_elevation)));
+        }
+        let path = self.cache_dir.join(coord.max_filename());
+        match std::fs::read(path) {
+            Ok(bytes) if bytes.len() == 2 => Ok(Some(i16::from_be_bytes([bytes[0], bytes[1]]))),
+            _ => Ok(None),
+        }
+    }
+
     pub fn get(&mut self, coord: TileCoord) -> Result<Option<&Tile>> {
         if !self.tiles.contains_key(&coord) {
             let tile = self.load(coord)?;
@@ -91,11 +102,19 @@ impl TileCache {
         Ok(Some(tile.get(index)))
     }
 
+    fn write_max_elevation(&self, coord: TileCoord, max: i16) -> Result<()> {
+        let path = self.cache_dir.join(coord.max_filename());
+        std::fs::write(&path, max.to_be_bytes()).context(WriteTileCacheSnafu { path })?;
+        Ok(())
+    }
+
     fn load(&self, coord: TileCoord) -> Result<Option<Tile>> {
         let cached = self.cache_dir.join(coord.filename());
         if cached.exists() {
             let bytes = std::fs::read(&cached).context(ReadTileCacheSnafu { path: &cached })?;
-            return Ok(Some(Tile::from_bytes(coord, &bytes)?));
+            let tile = Tile::from_bytes(coord, &bytes)?;
+            self.write_max_elevation(coord, tile.max_elevation)?;
+            return Ok(Some(tile));
         }
 
         let url = coord.url();
@@ -117,7 +136,9 @@ impl TileCache {
 
         std::fs::write(&cached, &bytes).context(WriteTileCacheSnafu { path: &cached })?;
 
-        Ok(Some(Tile::from_bytes(coord, &bytes)?))
+        let tile = Tile::from_bytes(coord, &bytes)?;
+        self.write_max_elevation(coord, tile.max_elevation)?;
+        Ok(Some(tile))
     }
 }
 

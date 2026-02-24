@@ -56,6 +56,10 @@ impl TileCoord {
         format!("{self}.hgt")
     }
 
+    pub fn max_filename(self) -> String {
+        format!("{self}.max")
+    }
+
     pub fn url(self) -> String {
         let ns = if self.lat >= 0 { 'N' } else { 'S' };
         let dir = format!("{}{:02}", ns, self.lat.abs());

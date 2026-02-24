@@ -10,19 +10,32 @@ struct CachedTile {
 }
 
 impl CachedTile {
-    fn new(cache: &mut TileCache, coord: TileCoord) -> Result<Self> {
+    fn new(cache: &mut TileCache, coord: TileCoord, min_elevation: i16) -> Result<Self> {
         let mut ct = Self {
             coord,
             elev_ptr: std::ptr::null(),
             side: 0,
             max_elevation: i16::MIN,
         };
-        ct.update(cache, coord)?;
+        ct.update(cache, coord, min_elevation)?;
         Ok(ct)
     }
 
-    fn update(&mut self, cache: &mut TileCache, coord: TileCoord) -> Result<()> {
+    fn update(
+        &mut self,
+        cache: &mut TileCache,
+        coord: TileCoord,
+        min_elevation: i16,
+    ) -> Result<()> {
         self.coord = coord;
+        if let Some(max) = cache.max_elevation(coord)? {
+            if max <= min_elevation {
+                self.elev_ptr = std::ptr::null();
+                self.side = 0;
+                self.max_elevation = max;
+                return Ok(());
+            }
+        }
         match cache.get(coord)? {
             Some(tile) => {
                 self.elev_ptr = tile.elevations.as_ptr();
@@ -46,7 +59,7 @@ impl CachedTile {
         index: GridIndex,
     ) -> Result<Option<i16>> {
         if coord != self.coord {
-            self.update(cache, coord)?;
+            self.update(cache, coord, i16::MIN)?;
         }
         Ok(self.elevation_fast(index))
     }
@@ -85,7 +98,7 @@ pub fn find_next_peak(
 
     let mut best: Option<PeakCandidate> = None;
 
-    let mut cached = CachedTile::new(cache, tile_coord)?;
+    let mut cached = CachedTile::new(cache, tile_coord, min_elevation)?;
 
     for ring in 0.. {
         let cells = ring_cells(ring);
@@ -94,7 +107,7 @@ pub fn find_next_peak(
             let (coord, idx) = resolve_global(tile_coord, center, dr, dc, stride);
 
             if coord != cached.coord {
-                cached.update(cache, coord)?;
+                cached.update(cache, coord, min_elevation)?;
             }
 
             if cached.max_elevation <= min_elevation {
